@@ -43,7 +43,29 @@ REGEX_IP = (r"^((([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\.){3}"
 REGEX_DOMAIN = r"(?!\-)(?:[a-zA-Z\d\-]{0,62}[a-zA-Z\d]\.){1,126}(?!\d+)[a-zA-Z\d]{1,63}"
 REGEX_EMAIL = (r"[\w!#$%&'*+/=?^_`{|}~-]+(?:\.[\w!#$%&'*+/=?^_`{|}~-]+)*"
                r"@(?:[\w](?:[\w-]*[\w])?\.)+[\w](?:[\w-]*[\w])?")
+# 仅识别「字段名」
 REGEX_PASSWORD = r"(?i)(pass(word)?|pwd|secret|token|api[_-]?key)"
+REGEX_USERNAME = r"(?i)(user(name)?|login|account|uid)"
+
+# 整行匹配：字段名 + = / : + 值（值长度 >= 4，过滤 placeholder / 空串 / 注释）
+# - `(?<![a-zA-Z0-9])`：前面不能是字母/数字（避免 `xpassword` 这类假阳性）
+# - `(?:[_\-][\w\-]+)?`：允许 `_id` / `-name` 等常见后缀
+# - 值长度 >= 4：避免 `""` / `"x"` / 占位符
+REGEX_PASSWORD_LINE = re.compile(
+    r"(?i)(?<![a-zA-Z0-9])"
+    r"(?:pass(?:word|wd)?|pwd|secret|token|api[_\-]?key|access[_\-]?key|"
+    r"auth[_\-]?token|client[_\-]?secret|private[_\-]?key)"
+    r"(?:[_\-][\w\-]+)?"
+    r"\s*[=:]\s*"
+    r"['\"]?([^\s'\"#,\)\]}{]{4,})['\"]?",
+)
+REGEX_USERNAME_LINE = re.compile(
+    r"(?i)(?<![a-zA-Z0-9])"
+    r"(?:user(?:name)?|login|account|uid|user[_\-]?id)"
+    r"(?:[_\-][\w\-]+)?"
+    r"\s*[=:]\s*"
+    r"['\"]?([^\s'\"#,\)\]}{]{2,})['\"]?",
+)
 
 
 # ----------------------------------------------------------------------- #
@@ -137,9 +159,18 @@ class TokenPool:
         if best_rem <= self.max_per_token:
             # 全部有效 token 都不够用：等最快的那个 reset
             valid = [t for t in self.tokens if t not in self._bad_tokens]
-            reset_ts = max(
-                int(self.client(t).get_rate_limit().core.reset.timestamp()) for t in valid
-            )
+            # 兼容 PyGithub 1.x (.core) / 2.x (.rate) — 用 helper 拿 reset 时间
+            resets = []
+            for t in valid:
+                g = self.client(t)
+                _, _, reset_ts = self.rate_info(g)
+                if reset_ts > 0:
+                    resets.append(reset_ts)
+            if not resets:
+                # 都探测不到，5 秒后退出等待循环（避免死等）
+                time.sleep(5)
+                return best, best_token
+            reset_ts = max(resets)
             wait = max(reset_ts - int(time.time()), 5)
             logger.warning(f"所有 token 剩余次数 ≤ {self.max_per_token}，等待 {wait}s 直到 reset")
             time.sleep(wait + 2)
@@ -192,6 +223,14 @@ class GitHubScanner:
 
         if rule.mode == "only-match":
             return [l for l in lines if any(k in l for k in kws)]
+
+        # password 模式：用 REGEX_PASSWORD_LINE 自动识别 password=xxx / pwd:xxx 等行
+        if rule.mode == "password":
+            return [l for l in lines if REGEX_PASSWORD_LINE.search(l)]
+
+        # username 模式：用 REGEX_USERNAME_LINE 自动识别 username=xxx / user:xxx 等行
+        if rule.mode == "username":
+            return [l for l in lines if REGEX_USERNAME_LINE.search(l)]
 
         # normal-match: 命中行 + 上下 3 行
         matched = []

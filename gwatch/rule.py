@@ -23,6 +23,10 @@ gwatch.rule
   - only-match：只保留命中行
   - full-match：返回文件全部内容
   - mail：邮箱专用模式，提取邮箱 + 抓取标题
+  - password：自动识别 password=xxx / pwd:xxx / secret:xxx / token=xxx 等行
+             （关键词被忽略，全靠内置密码字段正则）
+  - username：自动识别 username=xxx / login=xxx / account=xxx 等行
+             （关键词被忽略，全靠内置账号字段正则）
 """
 import logging
 import os
@@ -32,7 +36,7 @@ from typing import List, Optional
 
 logger = logging.getLogger(__name__)
 
-VALID_MODES = ("normal-match", "only-match", "full-match", "mail")
+VALID_MODES = ("normal-match", "only-match", "full-match", "mail", "password", "username")
 
 
 @dataclass

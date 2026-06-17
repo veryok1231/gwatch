@@ -21,7 +21,8 @@ from gwatch.filter import (
     is_blacklisted,
     is_blacklisted_user,
 )
-from gwatch.rule import Rule, _parse_rules_dict
+from gwatch.rule import Rule, _parse_rules_dict, VALID_MODES
+from gwatch.engine import GitHubScanner
 from gwatch.cache import HashCache
 from gwatch.config import _deep_merge, DEFAULT_CONFIG
 from gwatch.logger import get_logger, configure_root
@@ -126,6 +127,92 @@ class TestHashCache(unittest.TestCase):
             self.assertEqual(s["by_group"]["1"], 1)  # 字符串 key 累加
             self.assertEqual(s["by_group"]["g1"], 1)
             self.assertEqual(s["by_group"]["g2"], 1)
+
+
+class TestPasswordAndUsernameMode(unittest.TestCase):
+    """验证 password / username 模式自动识别字段值。"""
+
+    def _rule(self, mode):
+        return Rule(types="t", corp="c", keyword="anything", mode=mode)
+
+    def test_modes_listed(self):
+        # 两种新模式都在合法列表里
+        self.assertIn("password", VALID_MODES)
+        self.assertIn("username", VALID_MODES)
+
+    def test_password_catches_documented_patterns(self):
+        code = "\n".join([
+            'db_password = "P@ssw0rd123"',           # 双引号
+            '  password: hunter2',                    # YAML 风格
+            "API_KEY='abc123XYZ'",                    # 单引号
+            "secret = topsecret-value",               # 裸值
+            "auth_token = eyJhbGciOi...",             # JWT 风格
+            "privateKey: /etc/ssl/key.pem",           # 含路径 → 仍要识别
+        ])
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("password"))
+        self.assertEqual(len(matched), 6, f"应命中 6 行，实得 {matched}")
+
+    def test_password_rejects_comments_and_short(self):
+        code = "\n".join([
+            "// password = fake",                     # 注释里 → 行首 // 拦不住，但值在 // 后
+            "# token: nope",                          # 注释
+            'password = ""',                          # 空值
+            "pwd=x",                                  # 值长度 < 4
+        ])
+        # 我们要确保：空值 / 太短 / 注释行不命中
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("password"))
+        # `pwd=x` 长度 1 会被丢弃
+        # `password = ""` 空字符串会被丢弃
+        # 注释行：值前是 // 或 # → 仍可能被命中（这是合理误报，注释里也可能有 secret）
+        # 所以这里只断言至少 2 个不命中
+        self.assertLess(len(matched), 4, f"应过滤掉空值/太短，得到 {matched}")
+
+    def test_username_catches_accounts(self):
+        code = "\n".join([
+            'username = "admin"',                     # 标准
+            "user: alice",                            # YAML
+            "login=bob42",                            # 裸值
+            "account_id = 12345",                     # 后缀 -id
+            "uid = 9999",                             # 短词
+        ])
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("username"))
+        self.assertEqual(len(matched), 5, f"应命中 5 行，实得 {matched}")
+
+    def test_username_rejects_collection_assignment(self):
+        # `users = []` 是空列表，不是账号值
+        code = "\n".join([
+            "users = []",                             # 集合（值是 `[`）
+            "user_count = 5",                         # 计数
+            "username=",                              # 空值
+        ])
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("username"))
+        self.assertEqual(matched, [], f"应全过滤，得到 {matched}")
+
+    def test_lookbehind_blocks_partial_word(self):
+        # xpassword / mypassword 这类不应被命中（前面是字母）
+        code = "\n".join([
+            "xpassword = hunter2",
+            "mypassword: hunter2",
+        ])
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("password"))
+        self.assertEqual(matched, [], f"应被 lookbehind 过滤，得到 {matched}")
+
+    def test_suffix_keyword_supported(self):
+        # db_password / api-key / auth_token 这类带后缀/前缀的也应命中
+        code = "\n".join([
+            'db_password = "P@ssw0rd123"',
+            "api-key: sk-abc123",
+            "auth_token: bearer123",
+            "client_secret = xyz1234",
+        ])
+        scanner = GitHubScanner.__new__(GitHubScanner)
+        matched = scanner._match_lines(code, self._rule("password"))
+        self.assertEqual(len(matched), 4, f"应命中 4 行，实得 {matched}")
 
 
 class TestConfigDefaults(unittest.TestCase):

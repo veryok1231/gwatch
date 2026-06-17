@@ -52,3 +52,16 @@ demo:
   测试:
     "test-company.com":
       mode: normal-match
+  自动识别密码:                     # 关键词会被忽略，全靠 password 正则
+    "anything":
+      mode: password
+  自动识别用户名:                   # 关键词会被忽略，全靠 username 正则
+    "anything":
+      mode: username
+  限定后缀范围:                    # 配合 ext 缩小扫描范围
+    "anything":
+      mode: password
+      ext: "env,yml,yaml,properties,conf,py,js,ts,sh,java,go,json"
+    "anything":
+      mode: username
+      ext: "env,yml,yaml,properties,conf,py,js,ts,sh,java,go,json"
