@@ -1,0 +1,54 @@
+# ============================================================
+# gwatch 规则文件示例 — 复制为 rules.yaml 后按需修改
+#
+# 三层结构:  分组(对应 CLI 参数) → 公司/业务线 → 关键词
+# 关键词可写多个用空格分隔（AND 关系），精确匹配请加双引号
+# ============================================================
+
+# 「default」分组：通用高频关键字
+default:
+  AWS凭证:
+    "AKIA":                 # AWS Access Key 前缀
+      mode: only-match
+      ext: "env,yml,yaml,json,properties,conf,py,js,ts,sh,java,go"
+    "LTAI":                 # 阿里云 AccessKey 前缀
+      mode: only-match
+      ext: "env,yml,yaml,json,properties,conf,py,js,ts,sh"
+  数据库连接串:
+    "jdbc:mysql://":
+      mode: normal-match
+      ext: "java,xml,properties,yml,yaml,gradle"
+    "mongodb://":
+      mode: normal-match
+      ext: "js,ts,py,go,java,env,yml,yaml,json"
+  私钥:
+    "BEGIN RSA PRIVATE KEY":
+      mode: only-match
+      ext: "pem,key,txt,conf"
+    "BEGIN OPENSSH PRIVATE KEY":
+      mode: only-match
+
+# 「mycorp」分组：自定义企业（本例假设公司内网域名是 example-internal.com）
+mycorp:
+  公司A:
+    "example-internal.com":     # 内网域名
+      mode: normal-match
+      ext: "java,go,js,ts,py,properties,yml,yaml,env,conf,xml"
+    "corp-mail.example-internal.com":  # 内网邮箱后缀
+      mode: mail
+    "AKIDEXAMPLE":               # 公司云账号 ID
+      mode: only-match
+      ext: "env,sh,yml,yaml,json,py"
+  公司B:
+    "api-internal.example.com":
+      mode: normal-match
+      ext: "env,conf,properties,json,yaml,yml"
+    "secret_token =":            # 配置文件特征
+      mode: only-match
+      ext: "py,conf,cfg,ini"
+
+# 「demo」分组：测试用
+demo:
+  测试:
+    "test-company.com":
+      mode: normal-match

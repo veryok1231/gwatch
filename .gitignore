@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.venv/
+venv/
+.pytest_cache/
+
+# 用户配置（含真实 token / webhook 时不推）
+configs/config.yaml
+configs/rules.yaml
+
+# 本地运行产物
+results/
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store

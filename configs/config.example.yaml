@@ -1,0 +1,62 @@
+# ============================================================
+# gwatch 主配置示例 — 复制为 config.yaml 后按需修改
+# ============================================================
+
+github:
+  # GitHub Personal Access Token（https://github.com/settings/tokens）
+  # 多个用列表，可显著扩大扫描配额并自动切换
+  tokens:
+    - "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    - "ghp_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+
+  # HTTP/SOCKS 代理（可选）。例: "http://127.0.0.1:7890" / "socks5://127.0.0.1:1080"
+  proxy: ""
+
+  # 每条规则扫描多少页（每页 per_page 条）。GitHub Code Search 单次最多 1000 条
+  pages: 3
+  per_page: 30
+
+  # 请求间隔（秒），避免触发二级限流
+  sleep_between: 2
+
+  # 单个 token 剩余配额 ≤ 此值时自动切换；全部 ≤ 此值则等至 reset
+  max_per_token: 5
+
+# 命中后可选的本地存档目录（已处理过的 sha 在此库去重）
+storage:
+  base_dir: "~/.gwatch"
+  download_code: false   # 是否把命中的源文件克隆/下载到本地
+
+# 通知通道
+notify:
+  # 飞书机器人（推荐）
+  feishu:
+    enabled: true
+    webhook: "https://open.feishu.cn/open-apis/bot/v2/hook/xxxxxxxxxxxx"
+    secret: ""           # 如果在飞书后台开启了「加签校验」，把密钥填到这里
+
+  # 本地落盘（始终建议开启，作为审计/二次核查依据）
+  local:
+    enabled: true
+
+  # 通用 webhook（钉钉/企微/Slack 通用，markdown 或 text）
+  webhook:
+    enabled: false
+    url: ""
+    template: "markdown"   # text | markdown
+
+# 额外的黑名单（与内置黑名单共同生效）
+blacklist:
+  # 仓库路径包含以下字符串直接跳过（不区分大小写）
+  repositories:
+    - "mycompany/legacy"
+    - "demo-"
+  # 用户黑名单：仓库 owner.login 命中则跳过
+  users: []
+  # 内容黑名单：命中的行中包含这些正则则标记为「疑似误报」并入单独桶
+  codes: []
+
+# 日志
+log:
+  level: "INFO"           # DEBUG / INFO / WARNING / ERROR
+  dir: "~/.gwatch/logs"
